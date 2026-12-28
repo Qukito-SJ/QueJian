@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>QueJian</RootNamespace>
+    <AssemblyName>雀剪</AssemblyName>
+    <ApplicationIcon Condition="Exists('Assets\app_icon.ico')">Assets\app_icon.ico</ApplicationIcon>
+    <Version>1.7.0</Version>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredCompilation>true</TieredCompilation>
+    <Product>雀剪</Product>
+    <Description>雀剪 — 高刷无损视频剪辑与压制工作站</Description>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app_icon.png" Condition="Exists('Assets\app_icon.png')" />
+    <Resource Include="Assets\app_icon.ico" Condition="Exists('Assets\app_icon.ico')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\tools_cache\*.dll" Condition="Exists('..\tools_cache\libmpv-2.dll')">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\tools_cache\tools\ffmpeg.exe" Condition="Exists('..\tools_cache\tools\ffmpeg.exe')">
+      <Link>tools\ffmpeg.exe</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\tools_cache\tools\ffprobe.exe" Condition="Exists('..\tools_cache\tools\ffprobe.exe')">
+      <Link>tools\ffprobe.exe</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

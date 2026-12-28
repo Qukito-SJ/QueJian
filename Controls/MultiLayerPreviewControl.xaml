@@ -1,0 +1,160 @@
+<UserControl x:Class="QueJian.Controls.MultiLayerPreviewControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ClipToBounds="True">
+    <Border x:Name="Pasteboard"
+            Background="{DynamicResource BgPreviewPasteboardBrush}"
+            CornerRadius="6,6,0,0"
+            ClipToBounds="True"
+            SizeChanged="Pasteboard_SizeChanged"
+            PreviewMouseWheel="Pasteboard_PreviewMouseWheel"
+            PreviewMouseDown="Pasteboard_PreviewMouseDown"
+            PreviewMouseMove="Pasteboard_PreviewMouseMove"
+            PreviewMouseUp="Pasteboard_PreviewMouseUp">
+        <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border x:Name="CanvasFrame"
+                    Background="{DynamicResource BgPreviewViewportBrush}"
+                    BorderBrush="{DynamicResource BorderPreviewCanvasBrush}"
+                    BorderThickness="1.5"
+                    CornerRadius="2"
+                    Width="640" Height="360"
+                    MouseRightButtonUp="CanvasFrame_MouseRightButtonUp">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="CanvasPanTransform" X="0" Y="0" />
+                </Border.RenderTransform>
+                <Grid ClipToBounds="True">
+                    <!-- Canvas allows FitCover layers to exceed canvas bounds and clip cleanly! -->
+                    <Canvas x:Name="LayerHost" ClipToBounds="True" Background="Transparent" />
+
+                    <!-- Rule-of-Thirds + Center Cross + 90% Safe Frame Composition Guides -->
+                    <Canvas x:Name="CompositionGuideOverlay" Visibility="Collapsed" IsHitTestVisible="False">
+                        <Line x:Name="GuideV1" Stroke="#D900B4D8" StrokeThickness="1.5" StrokeDashArray="4,3" />
+                        <Line x:Name="GuideV2" Stroke="#D900B4D8" StrokeThickness="1.5" StrokeDashArray="4,3" />
+                        <Line x:Name="GuideH1" Stroke="#D900B4D8" StrokeThickness="1.5" StrokeDashArray="4,3" />
+                        <Line x:Name="GuideH2" Stroke="#D900B4D8" StrokeThickness="1.5" StrokeDashArray="4,3" />
+                        <Rectangle x:Name="GuideSafeRect" Stroke="#D900B4D8" StrokeThickness="1.5" StrokeDashArray="6,4" Fill="Transparent" />
+                        <Line x:Name="GuideCrossH" Stroke="#D900B4D8" StrokeThickness="1.5" />
+                        <Line x:Name="GuideCrossV" Stroke="#D900B4D8" StrokeThickness="1.5" />
+                    </Canvas>
+
+                    <!-- Interactive Bounding Box, 4 Corner Scale Handles, 4 Edge Stretch/Crop Handles, Rotation Handle & Center Snap Guides -->
+                    <Canvas x:Name="OverlayCanvas" Background="Transparent" ClipToBounds="True">
+                        <!-- Center Alignment Guides -->
+                        <Line x:Name="CenterGuideV" Visibility="Collapsed"
+                              Stroke="#F59E0B" StrokeThickness="1.2" StrokeDashArray="4,3" />
+                        <Line x:Name="CenterGuideH" Visibility="Collapsed"
+                              Stroke="#F59E0B" StrokeThickness="1.2" StrokeDashArray="4,3" />
+
+                        <!-- Selected Media Bounding Box (Draggable for Move!) -->
+                        <Border x:Name="SelectionBox"
+                                Visibility="Collapsed"
+                                BorderBrush="#3B82F6"
+                                BorderThickness="1.8"
+                                Background="#01000000"
+                                RenderTransformOrigin="0.5,0.5"
+                                Cursor="SizeAll"
+                                MouseLeftButtonDown="SelectionBox_MouseLeftButtonDown"
+                                MouseMove="SelectionBox_MouseMove"
+                                MouseLeftButtonUp="SelectionBox_MouseLeftButtonUp" />
+
+                        <!-- Rotation Stem & Circular Handle (Always kept inside canvas bounds!) -->
+                        <Line x:Name="RotateStem" Visibility="Collapsed"
+                              Stroke="#3B82F6" StrokeThickness="1.5" IsHitTestVisible="False" />
+                        <Border x:Name="RotateHandle" Visibility="Collapsed"
+                                Width="22" Height="22" CornerRadius="11"
+                                Background="White" BorderBrush="#2563EB" BorderThickness="1.8"
+                                Cursor="Hand"
+                                ToolTip="拖拽旋转画面（按住 Shift 自动吸附 15° 倍数）"
+                                MouseLeftButtonDown="RotateHandle_MouseLeftButtonDown"
+                                MouseMove="RotateHandle_MouseMove"
+                                MouseLeftButtonUp="RotateHandle_MouseLeftButtonUp">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.3" Color="#000000" />
+                            </Border.Effect>
+                            <TextBlock Text="↻" FontSize="12" FontWeight="Bold" Foreground="#2563EB"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" />
+                        </Border>
+                        <Border x:Name="RotateAngleBadge" Visibility="Collapsed" IsHitTestVisible="False"
+                                Background="#CC0F172A" BorderBrush="#8838BDF8" BorderThickness="1"
+                                CornerRadius="5" Padding="6,2">
+                            <TextBlock x:Name="RotateAngleText" Text="0.0°" FontFamily="Consolas" FontSize="10.5"
+                                       FontWeight="Bold" Foreground="White" />
+                        </Border>
+
+                        <!-- 4 Interactive Corner Scale Handles (16x16 enlarged hit area wrapping crisp 10x10 visual) -->
+                        <Border x:Name="HandleTL" Visibility="Collapsed" Width="16" Height="16" Background="#01000000"
+                                Cursor="SizeNWSE" Tag="TL" ToolTip="拖拽四角等比缩放（关闭等比时自由缩放）"
+                                MouseLeftButtonDown="Handle_MouseLeftButtonDown"
+                                MouseMove="Handle_MouseMove"
+                                MouseLeftButtonUp="Handle_MouseLeftButtonUp">
+                            <Rectangle Width="10" Height="10" Fill="White" Stroke="#2563EB" StrokeThickness="1.8"
+                                       RadiusX="2" RadiusY="2" IsHitTestVisible="False" />
+                        </Border>
+                        <Border x:Name="HandleTR" Visibility="Collapsed" Width="16" Height="16" Background="#01000000"
+                                Cursor="SizeNESW" Tag="TR" ToolTip="拖拽四角等比缩放（关闭等比时自由缩放）"
+                                MouseLeftButtonDown="Handle_MouseLeftButtonDown"
+                                MouseMove="Handle_MouseMove"
+                                MouseLeftButtonUp="Handle_MouseLeftButtonUp">
+                            <Rectangle Width="10" Height="10" Fill="White" Stroke="#2563EB" StrokeThickness="1.8"
+                                       RadiusX="2" RadiusY="2" IsHitTestVisible="False" />
+                        </Border>
+                        <Border x:Name="HandleBL" Visibility="Collapsed" Width="16" Height="16" Background="#01000000"
+                                Cursor="SizeNESW" Tag="BL" ToolTip="拖拽四角等比缩放（关闭等比时自由缩放）"
+                                MouseLeftButtonDown="Handle_MouseLeftButtonDown"
+                                MouseMove="Handle_MouseMove"
+                                MouseLeftButtonUp="Handle_MouseLeftButtonUp">
+                            <Rectangle Width="10" Height="10" Fill="White" Stroke="#2563EB" StrokeThickness="1.8"
+                                       RadiusX="2" RadiusY="2" IsHitTestVisible="False" />
+                        </Border>
+                        <Border x:Name="HandleBR" Visibility="Collapsed" Width="16" Height="16" Background="#01000000"
+                                Cursor="SizeNWSE" Tag="BR" ToolTip="拖拽四角等比缩放（关闭等比时自由缩放）"
+                                MouseLeftButtonDown="Handle_MouseLeftButtonDown"
+                                MouseMove="Handle_MouseMove"
+                                MouseLeftButtonUp="Handle_MouseLeftButtonUp">
+                            <Rectangle Width="10" Height="10" Fill="White" Stroke="#2563EB" StrokeThickness="1.8"
+                                       RadiusX="2" RadiusY="2" IsHitTestVisible="False" />
+                        </Border>
+
+                        <!-- 4 Interactive Mid-Edge Handles (Enlarged hit area: Drag = Stretch W/H, Alt+Drag = Edge Crop) -->
+                        <Border x:Name="HandleCropT" Visibility="Collapsed" Width="34" Height="16" Background="#01000000"
+                                RenderTransformOrigin="0.5,0.5" Cursor="SizeNS" Tag="T"
+                                ToolTip="拖拽调整高度缩放（自动解锁等比）· 按住 Alt 拖动为裁剪上边缘"
+                                MouseLeftButtonDown="CropHandle_MouseLeftButtonDown"
+                                MouseMove="CropHandle_MouseMove"
+                                MouseLeftButtonUp="CropHandle_MouseLeftButtonUp">
+                            <Rectangle Width="26" Height="6" Fill="White" Stroke="#2563EB" StrokeThickness="1.5"
+                                       RadiusX="3" RadiusY="3" IsHitTestVisible="False" />
+                        </Border>
+                        <Border x:Name="HandleCropB" Visibility="Collapsed" Width="34" Height="16" Background="#01000000"
+                                RenderTransformOrigin="0.5,0.5" Cursor="SizeNS" Tag="B"
+                                ToolTip="拖拽调整高度缩放（自动解锁等比）· 按住 Alt 拖动为裁剪下边缘"
+                                MouseLeftButtonDown="CropHandle_MouseLeftButtonDown"
+                                MouseMove="CropHandle_MouseMove"
+                                MouseLeftButtonUp="CropHandle_MouseLeftButtonUp">
+                            <Rectangle Width="26" Height="6" Fill="White" Stroke="#2563EB" StrokeThickness="1.5"
+                                       RadiusX="3" RadiusY="3" IsHitTestVisible="False" />
+                        </Border>
+                        <Border x:Name="HandleCropL" Visibility="Collapsed" Width="16" Height="34" Background="#01000000"
+                                RenderTransformOrigin="0.5,0.5" Cursor="SizeWE" Tag="L"
+                                ToolTip="拖拽调整宽度缩放（自动解锁等比）· 按住 Alt 拖动为裁剪左边缘"
+                                MouseLeftButtonDown="CropHandle_MouseLeftButtonDown"
+                                MouseMove="CropHandle_MouseMove"
+                                MouseLeftButtonUp="CropHandle_MouseLeftButtonUp">
+                            <Rectangle Width="6" Height="26" Fill="White" Stroke="#2563EB" StrokeThickness="1.5"
+                                       RadiusX="3" RadiusY="3" IsHitTestVisible="False" />
+                        </Border>
+                        <Border x:Name="HandleCropR" Visibility="Collapsed" Width="16" Height="34" Background="#01000000"
+                                RenderTransformOrigin="0.5,0.5" Cursor="SizeWE" Tag="R"
+                                ToolTip="拖拽调整宽度缩放（自动解锁等比）· 按住 Alt 拖动为裁剪右边缘"
+                                MouseLeftButtonDown="CropHandle_MouseLeftButtonDown"
+                                MouseMove="CropHandle_MouseMove"
+                                MouseLeftButtonUp="CropHandle_MouseLeftButtonUp">
+                            <Rectangle Width="6" Height="26" Fill="White" Stroke="#2563EB" StrokeThickness="1.5"
+                                       RadiusX="3" RadiusY="3" IsHitTestVisible="False" />
+                        </Border>
+                    </Canvas>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

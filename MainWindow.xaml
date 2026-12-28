@@ -1,0 +1,818 @@
+<Window x:Class="QueJian.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:QueJian.Controls"
+        Title="雀剪 v1.7.0 — 自由形变旋转与画布截帧工作站"
+        Icon="Assets/app_icon.ico"
+        Width="1580" Height="950"
+        MinWidth="1240" MinHeight="740"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgDeepBrush}"
+        AllowDrop="True"
+        Drop="Window_Drop"
+        DragOver="Window_DragOver"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <!-- Media Bin List View Template -->
+        <DataTemplate x:Key="MediaBinListTemplate">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Border Grid.Column="1" Background="{DynamicResource BgBadgeSoftBrush}" CornerRadius="4" Padding="5,1" Margin="4,0,0,0">
+                        <TextBlock Text="{Binding StreamBadge}" FontSize="10" Foreground="{DynamicResource AccentSoftTextBrush}" FontFamily="Consolas" />
+                    </Border>
+                </Grid>
+                <TextBlock Text="{Binding SpecsText}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding MismatchReason, StringFormat='⚠ 与基准不一致：{0}'}"
+                           FontSize="10" Foreground="{DynamicResource AccentAmberTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMismatchWithBaseline}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- Media Bin Thumbnail Grid Template -->
+        <DataTemplate x:Key="MediaBinGridTemplate">
+            <StackPanel Width="104">
+                <Border Height="60" Background="{DynamicResource BgPreviewViewportBrush}" CornerRadius="4" ClipToBounds="True" Margin="0,0,0,4">
+                    <Grid>
+                        <Image Source="{Binding CoverThumbnail}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="Linear" />
+                        <Border VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="3" Background="#B0000000" CornerRadius="3" Padding="4,1">
+                            <TextBlock Text="{Binding DurationText}" FontSize="9" Foreground="White" FontFamily="Consolas" />
+                        </Border>
+                        <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="3" Background="#CC2563EB" CornerRadius="3" Padding="3,0.5">
+                            <TextBlock Text="{Binding StreamBadge}" FontSize="8.5" Foreground="White" FontFamily="Consolas" />
+                        </Border>
+                    </Grid>
+                </Border>
+                <TextBlock Text="{Binding FileName}" FontSize="10.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+        </DataTemplate>
+
+        <ItemsPanelTemplate x:Key="MediaBinStackPanel">
+            <StackPanel Orientation="Vertical" />
+        </ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="MediaBinWrapPanel">
+            <WrapPanel Orientation="Horizontal" />
+        </ItemsPanelTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="52" />
+            <RowDefinition Height="1.38*" MinHeight="260" />
+            <RowDefinition Height="6" />
+            <RowDefinition Height="1*" MinHeight="220" />
+            <RowDefinition Height="26" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================== TOP TOOLBAR ==================== -->
+        <Border Grid.Row="0" Background="{DynamicResource BgToolbarBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,0,0,1" Padding="12,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="Assets/app_icon.png" Width="32" Height="32" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock Text="雀剪" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="v1.7.0 · 旋转与画布截帧" FontSize="9.5" Foreground="{DynamicResource AccentBrush}" />
+                    </StackPanel>
+
+                    <Border Width="1" Height="24" Background="{DynamicResource BorderBrushTheme}" Margin="0,0,10,0" />
+
+                    <Button x:Name="ImportBtn" Content="导入媒体" Style="{StaticResource StudioButton}" Click="ImportMedia_Click" ToolTip="导入视频 / MKV / 图片（默认5秒）/ 音频 / 字幕" Margin="0,0,6,0" />
+                    <Button Content="打开工程" Style="{StaticResource StudioButton}" Click="OpenProject_Click" ToolTip="打开 .qjproj 工程文件" Margin="0,0,6,0" />
+                    <Button x:Name="SaveBtn" Content="保存工程" Style="{StaticResource StudioButton}" Click="SaveProject_Click" ToolTip="保存工程文件" Margin="0,0,8,0" />
+
+                    <Button x:Name="UndoBtn" Content="↩ 撤销" Style="{StaticResource StudioButton}" Click="Undo_Click" IsEnabled="False" ToolTip="撤销上一步操作" Margin="0,0,4,0" />
+                    <Button x:Name="RedoBtn" Content="↪ 重做" Style="{StaticResource StudioButton}" Click="Redo_Click" IsEnabled="False" ToolTip="重做" Margin="0,0,10,0" />
+
+                    <Button x:Name="CanvasSettingsBtn" Style="{StaticResource StudioButton}" Click="CanvasSettingsBtn_Click"
+                            Padding="9,4" VerticalAlignment="Center"
+                            ToolTip="点击调整画布分辨率、比例、帧率与工程时长（默认使用首个拖入时间轴的视频）">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="画布：" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="BaselineText" Text="自动（首个拖入为准）" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- Right Controls -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="OpenExportBtn" Content="导出视频" Style="{StaticResource PrimaryButton}" Click="OpenExport_Click" Padding="14,5" Margin="0,0,8,0" ToolTip="打开独立导出与压制设置窗口 (Ctrl+E)" />
+                    <Button x:Name="CacheCleanBtn" Content="清理缓存" Style="{StaticResource StudioButton}" Click="ClearCache_Click" Margin="0,0,5,0" Padding="9,4" ToolTip="一键清理缩略图与临时导出缓存" />
+                    <Button Content="⚙ 设置" Style="{StaticResource StudioButton}" Click="OpenSettings_Click" Margin="0,0,5,0" Padding="9,4" ToolTip="自定义快捷键、自动保存时长及偏好设置" />
+                    <Button x:Name="ThemeToggleBtn" Content="☀ 亮色" Style="{StaticResource StudioButton}" Click="ToggleTheme_Click" Margin="0,0,8,0" Padding="9,4" ToolTip="一键切换暗色 / 亮色界面主题" />
+
+                    <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="5" Padding="2" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <ToggleButton x:Name="GpuDecodeBtn" Content="GPU硬解" IsChecked="True" Style="{StaticResource StudioToggle}" BorderThickness="0" Click="GpuDecode_Click" Padding="7,3" ToolTip="实时切换为 D3D11VA 硬件解码" />
+                            <ToggleButton x:Name="CpuDecodeBtn" Content="CPU软解" IsChecked="False" Style="{StaticResource StudioToggle}" BorderThickness="0" Click="CpuDecode_Click" Padding="7,3" Margin="2,0,0,0" ToolTip="实时切换为纯 CPU 软解" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{DynamicResource BgBadgeSoftBrush}" BorderBrush="{DynamicResource BorderEstimateBrush}" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="0,0,6,0">
+                        <TextBlock x:Name="UiFpsText" Text="UI: -- FPS" FontFamily="Consolas" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentSoftTextBrush}" VerticalAlignment="Center" />
+                    </Border>
+
+                    <Button Content="截帧" Style="{StaticResource StudioButton}" Click="Snapshot_Click" Padding="9,4" ToolTip="截取当前时间点完整画布原画质图片 (F12)" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ==================== MIDDLE 3-COLUMN WORKSPACE ==================== -->
+        <Grid Grid.Row="1" Margin="8,8,8,2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="264" MinWidth="210" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" MinWidth="420" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="356" MinWidth="310" />
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT: MEDIA BIN (Double-click empty space to import + List/Thumbnail Grid switch!) -->
+            <Border Grid.Column="0" Background="{DynamicResource BgPanelBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="6">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="36" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Background="{DynamicResource BgPanelHeaderBrush}" CornerRadius="6,6,0,0" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,0,0,1" Padding="10,0">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="素材库" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="AssetCountText" Text="0" Foreground="{DynamicResource AccentBrush}" FontFamily="Consolas" FontWeight="Bold" Margin="6,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <ToggleButton x:Name="BinListViewBtn" Content="☰" IsChecked="True" Style="{StaticResource StudioToggle}"
+                                              Padding="6,2" FontSize="11" ToolTip="列表视图" Click="MediaBinViewMode_Click" Margin="0,0,3,0" />
+                                <ToggleButton x:Name="BinGridViewBtn" Content="⊞" IsChecked="False" Style="{StaticResource StudioToggle}"
+                                              Padding="6,2" FontSize="11" ToolTip="缩略图网格视图" Click="MediaBinViewMode_Click" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="1">
+                        <ListBox x:Name="MediaBinList"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Padding="6"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ItemTemplate="{StaticResource MediaBinListTemplate}"
+                                 ItemsPanel="{StaticResource MediaBinStackPanel}"
+                                 PreviewMouseLeftButtonDown="MediaBinList_PreviewMouseLeftButtonDown"
+                                 PreviewMouseMove="MediaBinList_PreviewMouseMove"
+                                 MouseDoubleClick="MediaBinList_MouseDoubleClick">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Margin" Value="0,0,5,6" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="5" Padding="6">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgCardHoverBrush}" />
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgToggleOnBrush}" />
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                        </ListBox>
+
+                        <TextBlock x:Name="MediaBinEmptyHint"
+                                   Text="双击此处导入视频 / 图片 / 音频"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False" />
+                    </Grid>
+
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,1,0,0" Padding="8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button Content="+ 追加到时间轴" Style="{StaticResource StudioButton}" Click="AddSelectedAssetToTimeline_Click" />
+                            <Button Grid.Column="2" Content="清空" Style="{StaticResource DangerButton}" Click="ClearMediaBin_Click" Padding="10,5" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Style="{StaticResource StudioSplitter}" Cursor="SizeWE" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+
+            <!-- CENTER: TRUE MULTI-TRACK LIVE GPU PREVIEW + TRANSPORT BAR -->
+            <Border Grid.Column="2" Background="{DynamicResource BgPanelBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="6">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="46" />
+                    </Grid.RowDefinitions>
+
+                    <controls:MultiLayerPreviewControl x:Name="MultiPreview" Grid.Row="0" Margin="4,4,4,0" />
+
+                    <!-- Transport Bar -->
+                    <Border Grid.Row="1" Background="{DynamicResource BgPanelHeaderBrush}" CornerRadius="0,0,6,6" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,1,0,0" Padding="10,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Clickable Timecode Jump + Decoder Telemetry -->
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Grid VerticalAlignment="Center">
+                                    <Border x:Name="TimecodeDisplayBorder"
+                                            Background="Transparent" CornerRadius="4" Padding="4,2" Cursor="Hand"
+                                            ToolTip="点击输入时间码或秒数直接跳转（支持 01:23.5 / 00:01:23 / 83.5）"
+                                            MouseLeftButtonDown="TimecodeText_Click">
+                                        <TextBlock x:Name="TimecodeText" Text="00:00:00.000" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBox x:Name="TimecodeInputBox" Visibility="Collapsed" Width="112" Height="26"
+                                             FontFamily="Consolas" FontSize="12.5" FontWeight="Bold" HorizontalContentAlignment="Center"
+                                             KeyDown="TimecodeInputBox_KeyDown" LostFocus="TimecodeInputBox_LostFocus" />
+                                </Grid>
+                                <TextBlock x:Name="TotalDurationText" Text=" / 00:00:00.000" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="6,0,0,0" VerticalAlignment="Center"
+                                        ToolTip="当前解码引擎与同时合成的视频图层数">
+                                    <TextBlock x:Name="DecoderTelemetryText" Text="GPU 待机" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Playback Controls + Clickable Speed Selector Popup -->
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Content="⏮" Style="{StaticResource StudioButton}" Click="PrevKeyframe_Click" Padding="7,4" Margin="0,0,3,0" ToolTip="跳到上一个关键帧 (Alt+←)" FontSize="11.5" />
+                                <Button Content="◀" Style="{StaticResource StudioButton}" Click="PrevFrame_Click" Padding="7,4" Margin="0,0,3,0" ToolTip="上一帧 (←)" FontSize="11" />
+                                <Button x:Name="PlayPauseBtn" Content="▶ 播放" Style="{StaticResource PrimaryButton}" Click="PlayPause_Click" Width="74" Padding="8,4" Margin="0,0,3,0" ToolTip="播放 / 暂停 (Space)" />
+                                <Button Content="▶" Style="{StaticResource StudioButton}" Click="NextFrame_Click" Padding="7,4" Margin="0,0,3,0" ToolTip="下一帧 (→)" FontSize="11" />
+                                <Button Content="⏭" Style="{StaticResource StudioButton}" Click="NextKeyframe_Click" Padding="7,4" Margin="0,0,6,0" ToolTip="跳到下一个关键帧 (Alt+→)" FontSize="11.5" />
+
+                                <Button x:Name="SpeedBadgeBtn" Content="1.0x ▾" Style="{StaticResource StudioButton}"
+                                        Click="SpeedBadgeBtn_Click" Padding="7,3" FontFamily="Consolas" FontSize="11"
+                                        Foreground="{DynamicResource AccentAmberTextBrush}" ToolTip="点击选择或自定义预览播放速度" />
+                                <Popup x:Name="SpeedPopup" PlacementTarget="{Binding ElementName=SpeedBadgeBtn}" Placement="Top"
+                                       StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                    <Border Background="{DynamicResource BgPopupBrush}" BorderBrush="{DynamicResource BorderBrushTheme}"
+                                            BorderThickness="1" CornerRadius="8" Padding="10" Margin="6">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.32" Color="#000000" />
+                                        </Border.Effect>
+                                        <StackPanel Width="206">
+                                            <TextBlock Text="预览播放速度" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                                            <UniformGrid Columns="3" Margin="0,0,0,8">
+                                                <Button Content="0.25x" Style="{StaticResource StudioButton}" Tag="0.25" Margin="2" Padding="4,4" FontSize="11" Click="SpeedPreset_Click" />
+                                                <Button Content="0.5x" Style="{StaticResource StudioButton}" Tag="0.5" Margin="2" Padding="4,4" FontSize="11" Click="SpeedPreset_Click" />
+                                                <Button Content="0.75x" Style="{StaticResource StudioButton}" Tag="0.75" Margin="2" Padding="4,4" FontSize="11" Click="SpeedPreset_Click" />
+                                                <Button Content="1.0x" Style="{StaticResource StudioButton}" Tag="1.0" Margin="2" Padding="4,4" FontSize="11" Click="SpeedPreset_Click" />
+                                                <Button Content="1.25x" Style="{StaticResource StudioButton}" Tag="1.25" Margin="2" Padding="4,4" FontSize="11" Click="SpeedPreset_Click" />
+                                                <Button Content="1.5x" Style="{StaticResource StudioButton}" Tag="1.5" Margin="2" Padding="4,4" FontSize="11" Click="SpeedPreset_Click" />
+                                                <Button Content="2.0x" Style="{StaticResource StudioButton}" Tag="2.0" Margin="2" Padding="4,4" FontSize="11" Click="SpeedPreset_Click" />
+                                                <Button Content="3.0x" Style="{StaticResource StudioButton}" Tag="3.0" Margin="2" Padding="4,4" FontSize="11" Click="SpeedPreset_Click" />
+                                                <Button Content="4.0x" Style="{StaticResource StudioButton}" Tag="4.0" Margin="2" Padding="4,4" FontSize="11" Click="SpeedPreset_Click" />
+                                            </UniformGrid>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="CustomPlaybackSpeedBox" Text="1.0" Height="26" HorizontalContentAlignment="Center" FontFamily="Consolas" KeyDown="CustomPlaybackSpeedBox_KeyDown" />
+                                                <Button Grid.Column="1" Content="应用" Style="{StaticResource PrimaryButton}" Padding="10,3" Height="26" Margin="6,0,0,0" FontSize="11" Click="ApplyCustomPlaybackSpeed_Click" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </Popup>
+                            </StackPanel>
+
+                            <!-- Preview Quality + Canvas Zoom + Border + Grid + Volume + Live VU -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ComboBox x:Name="PreviewQualityCombo" SelectedIndex="0" Width="54" Height="25" MinHeight="25" FontSize="10.5" Padding="4,1" Margin="0,0,3,0"
+                                          ToolTip="预览画质（仅影响实时预览流畅度，不影响导出原画质）" SelectionChanged="PreviewQualityCombo_SelectionChanged">
+                                    <ComboBoxItem Content="原画" Tag="1" />
+                                    <ComboBoxItem Content="1/2" Tag="2" />
+                                    <ComboBoxItem Content="1/4" Tag="4" />
+                                </ComboBox>
+                                <ComboBox x:Name="PreviewZoomCombo" SelectedIndex="0" Width="58" Height="25" MinHeight="25" FontSize="10.5" Padding="4,1" Margin="0,0,3,0"
+                                          ToolTip="预览画布显示缩放（滚轮也可直接缩放）" SelectionChanged="PreviewZoomCombo_SelectionChanged">
+                                    <ComboBoxItem Content="适配" Tag="fit" />
+                                    <ComboBoxItem Content="25%" Tag="25" />
+                                    <ComboBoxItem Content="50%" Tag="50" />
+                                    <ComboBoxItem Content="75%" Tag="75" />
+                                    <ComboBoxItem Content="100%" Tag="100" />
+                                    <ComboBoxItem Content="150%" Tag="150" />
+                                    <ComboBoxItem Content="200%" Tag="200" />
+                                </ComboBox>
+                                <ToggleButton x:Name="ShowMediaBorderToggle" Content="边框" IsChecked="True" Style="{StaticResource StudioToggle}"
+                                              Padding="5,2" FontSize="10.5" Margin="0,0,3,0" ToolTip="显示边框、四角缩放、四边拉伸缩放(Alt裁剪)与旋转手柄" Click="ShowMediaBorderToggle_Click" />
+                                <ToggleButton x:Name="ShowGuidesToggle" Content="网格" IsChecked="False" Style="{StaticResource StudioToggle}"
+                                              Padding="5,2" FontSize="10.5" Margin="0,0,3,0" ToolTip="左键开关构图网格 · 右键自定义实线/虚线、颜色、粗细与不透明度" Click="ShowGuidesToggle_Click" MouseRightButtonUp="ShowGuidesToggle_RightClick" />
+                                <ToggleButton x:Name="MuteBtn" Content="🔊" Style="{StaticResource StudioToggle}" Click="MutePreview_Click" Padding="4,2" Margin="0,0,3,0" ToolTip="预览总静音" />
+                                <Slider x:Name="VolumeSlider" Width="44" Minimum="0" Maximum="100" Value="85" VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged" ToolTip="预览总音量" />
+                                <!-- Compact Live Audio VU Meter -->
+                                <Border Width="38" Height="10" Margin="4,0,0,0" CornerRadius="3"
+                                        Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1"
+                                        ClipToBounds="True" ToolTip="实时音频电平表（绿正常 · 黄偏高 · 红爆音）">
+                                    <Rectangle x:Name="TransportVuFill" Width="0" HorizontalAlignment="Left" RadiusX="2" RadiusY="2">
+                                        <Rectangle.Fill>
+                                            <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                <GradientStop Color="#10B981" Offset="0.0" />
+                                                <GradientStop Color="#10B981" Offset="0.6" />
+                                                <GradientStop Color="#F59E0B" Offset="0.82" />
+                                                <GradientStop Color="#EF4444" Offset="1.0" />
+                                            </LinearGradientBrush>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Style="{StaticResource StudioSplitter}" Cursor="SizeWE" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+
+            <!-- RIGHT: TRANSFORM, CROP, BLEND MODE, OPACITY, SPEED/DURATION & AUDIO INSPECTOR -->
+            <Border Grid.Column="4" Background="{DynamicResource BgPanelBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="6">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="36" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Background="{DynamicResource BgPanelHeaderBrush}" CornerRadius="6,6,0,0" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,0,0,1" Padding="10,0">
+                        <Grid>
+                            <TextBlock Text="画面变换与片段属性" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <Border x:Name="SelectedClipKindBadge" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Background="{DynamicResource BgBadgeSoftBrush}" CornerRadius="4" Padding="6,2">
+                                <TextBlock x:Name="SelectedClipKindText" Text="视频" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentSoftTextBrush}" />
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="12,10">
+                        <StackPanel>
+                            <Border x:Name="InspectorEmptyCard"
+                                    Background="{DynamicResource BgCardBrush}"
+                                    BorderBrush="{DynamicResource BorderBrushTheme}"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="16,26">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="未选中片段" FontSize="13.5" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="单击任意视频、图片或音频片段，即可在此调整缩放、位置、四边裁剪黑边、混合模式（滤色去黑底）、旋转镜像、不透明度、变速与分贝音量。"
+                                               FontSize="11" LineHeight="18" TextAlignment="Center" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel x:Name="InspectorContentPanel" Visibility="Collapsed">
+                                <!-- Clip Summary -->
+                                <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock x:Name="InspectorClipTitle" Text="" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock x:Name="InspectorClipMeta" Text="" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Card A: Transform, Blend Mode, Crop, Rotation, Flip, Opacity & Fades -->
+                                <Border x:Name="TransformCard" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="6" Padding="11,10" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="画面缩放、裁剪、混合与旋转" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+
+                                        <!-- Blend Mode -->
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="68" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="混合模式" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <ComboBox x:Name="BlendModeCombo" Grid.Column="1" SelectedIndex="0" Height="26" MinHeight="26" FontSize="11"
+                                                      SelectionChanged="BlendModeCombo_SelectionChanged" ToolTip="滤色可一键去掉纯黑背景透出下层视频；正片叠底可去纯白底">
+                                                <ComboBoxItem Content="正常 (Normal)" Tag="Normal" />
+                                                <ComboBoxItem Content="滤色 (去纯黑底)" Tag="Screen" />
+                                                <ComboBoxItem Content="正片叠底 (去白底)" Tag="Multiply" />
+                                                <ComboBoxItem Content="变亮 (Lighten)" Tag="Lighten" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <Border Background="{DynamicResource BgPanelBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="5" Padding="2" Margin="0,0,0,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <ToggleButton x:Name="FitContainBtn" Content="完整显示(保比例)" IsChecked="True" Style="{StaticResource StudioToggle}" BorderThickness="0" Click="FitMode_Click" Padding="4,4" FontSize="11" />
+                                                <ToggleButton x:Name="FitCoverBtn" Grid.Column="1" Content="等比铺满(裁边)" IsChecked="False" Style="{StaticResource StudioToggle}" BorderThickness="0" Click="FitMode_Click" Padding="4,4" FontSize="11" Margin="2,0,0,0" />
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- Aspect Scale Lock Toggle -->
+                                        <CheckBox x:Name="LockAspectScaleCheck" Content="等比缩放（关闭后可单独调整宽 / 高）" IsChecked="True" FontSize="11" Margin="0,0,0,7"
+                                                  Checked="LockAspectScale_Changed" Unchecked="LockAspectScale_Changed" />
+
+                                        <Grid x:Name="ScaleUniformRow" Margin="0,0,0,7">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="68" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="56" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="缩放 (%)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Slider x:Name="ScaleSlider" Grid.Column="1" Minimum="10" Maximum="300" Value="100" Tag="100" VerticalAlignment="Center" ValueChanged="TransformSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 100%" />
+                                            <TextBox x:Name="ScaleBox" Grid.Column="2" Text="100" Height="24" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="TransformBox_TextChanged" />
+                                        </Grid>
+
+                                        <StackPanel x:Name="ScaleSplitPanel" Visibility="Collapsed" Margin="0,0,0,4">
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="68" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="56" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="宽度 X (%)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                <Slider x:Name="ScaleXSlider" Grid.Column="1" Minimum="10" Maximum="300" Value="100" Tag="100" VerticalAlignment="Center" ValueChanged="ScaleXYSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 100%" />
+                                                <TextBox x:Name="ScaleXBox" Grid.Column="2" Text="100" Height="24" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="ScaleXYBox_TextChanged" />
+                                            </Grid>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="68" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="56" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="高度 Y (%)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                <Slider x:Name="ScaleYSlider" Grid.Column="1" Minimum="10" Maximum="300" Value="100" Tag="100" VerticalAlignment="Center" ValueChanged="ScaleXYSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 100%" />
+                                                <TextBox x:Name="ScaleYBox" Grid.Column="2" Text="100" Height="24" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="ScaleXYBox_TextChanged" />
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- Position X / Y + One-Click Center -->
+                                        <Grid Margin="0,0,0,4">
+                                            <TextBlock Text="画面位置 (%) — 双击任意滑块可一键复位" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Button Content="⌖ 居中" Style="{StaticResource StudioButton}" HorizontalAlignment="Right" Padding="7,1" FontSize="10" Click="CenterPosition_Click" ToolTip="一键居中到画布中心（裁剪后亦按可视区域真正居中）" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="68" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="56" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="位置 X (%)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Slider x:Name="PosXSlider" Grid.Column="1" Minimum="-100" Maximum="100" Value="0" Tag="0" VerticalAlignment="Center" ValueChanged="TransformSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 0%" />
+                                            <TextBox x:Name="PosXBox" Grid.Column="2" Text="0" Height="24" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="TransformBox_TextChanged" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="68" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="56" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="位置 Y (%)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Slider x:Name="PosYSlider" Grid.Column="1" Minimum="-100" Maximum="100" Value="0" Tag="0" VerticalAlignment="Center" ValueChanged="TransformSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 0%" />
+                                            <TextBox x:Name="PosYBox" Grid.Column="2" Text="0" Height="24" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="TransformBox_TextChanged" />
+                                        </Grid>
+
+                                        <!-- 4-Edge Crop Sliders + Values (%) -->
+                                        <Grid Margin="0,0,0,4">
+                                            <TextBlock Text="画面裁剪 (%) — 裁掉黑边/水印透出下层" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Button Content="清裁剪" Style="{StaticResource StudioButton}" HorizontalAlignment="Right" Padding="6,1" FontSize="10" Click="ClearCrop_Click" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="48" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="上 %" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Slider x:Name="CropTopSlider" Grid.Column="1" Minimum="0" Maximum="49" Value="0" Tag="0" VerticalAlignment="Center" ValueChanged="CropSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 0%" />
+                                            <TextBox x:Name="CropTopBox" Grid.Column="2" Text="0" Height="22" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" FontSize="10.5" TextChanged="CropBox_TextChanged" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="48" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="下 %" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Slider x:Name="CropBottomSlider" Grid.Column="1" Minimum="0" Maximum="49" Value="0" Tag="0" VerticalAlignment="Center" ValueChanged="CropSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 0%" />
+                                            <TextBox x:Name="CropBottomBox" Grid.Column="2" Text="0" Height="22" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" FontSize="10.5" TextChanged="CropBox_TextChanged" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="48" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="左 %" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Slider x:Name="CropLeftSlider" Grid.Column="1" Minimum="0" Maximum="49" Value="0" Tag="0" VerticalAlignment="Center" ValueChanged="CropSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 0%" />
+                                            <TextBox x:Name="CropLeftBox" Grid.Column="2" Text="0" Height="22" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" FontSize="10.5" TextChanged="CropBox_TextChanged" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="48" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="右 %" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Slider x:Name="CropRightSlider" Grid.Column="1" Minimum="0" Maximum="49" Value="0" Tag="0" VerticalAlignment="Center" ValueChanged="CropSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 0%" />
+                                            <TextBox x:Name="CropRightBox" Grid.Column="2" Text="0" Height="22" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" FontSize="10.5" TextChanged="CropBox_TextChanged" />
+                                        </Grid>
+
+                                        <!-- Arbitrary Rotation Slider + Value (No Quick Preset Buttons) -->
+                                        <Grid Margin="0,0,0,7">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="68" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="56" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="旋转 (°)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Slider x:Name="RotationSlider" Grid.Column="1" Minimum="-180" Maximum="180" Value="0" Tag="0" VerticalAlignment="Center" ValueChanged="RotationSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 0°" />
+                                            <TextBox x:Name="RotationBox" Grid.Column="2" Text="0" Height="24" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="RotationBox_TextChanged" ToolTip="支持任意角度 -180° ~ +180°（支持小数）" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="6" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ToggleButton x:Name="FlipHBtn" Content="⇄ 水平镜像" Style="{StaticResource StudioToggle}" Click="Flip_Click" Padding="4,4" FontSize="11" />
+                                            <ToggleButton x:Name="FlipVBtn" Grid.Column="2" Content="⇅ 垂直翻转" Style="{StaticResource StudioToggle}" Click="Flip_Click" Padding="4,4" FontSize="11" />
+                                        </Grid>
+
+                                        <!-- Opacity & Video Fades -->
+                                        <Grid Margin="0,0,0,7">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="68" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="56" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="不透明度%" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Slider x:Name="OpacitySlider" Grid.Column="1" Minimum="0" Maximum="100" Value="100" Tag="100" VerticalAlignment="Center" ValueChanged="OpacitySlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 100%" />
+                                            <TextBox x:Name="OpacityBox" Grid.Column="2" Text="100" Height="24" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="OpacityBox_TextChanged" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,9">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="画面淡入 (秒)" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                <TextBox x:Name="VideoFadeInBox" Text="0" Height="24" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="VideoFadeBox_TextChanged" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="画面淡出 (秒)" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                <TextBox x:Name="VideoFadeOutBox" Text="0" Height="24" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="VideoFadeBox_TextChanged" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="6" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Content="↺ 重置画面" Style="{StaticResource StudioButton}" Padding="6,4" FontSize="11" Click="ResetTransform_Click" />
+                                            <Button Grid.Column="2" Content="应用到全部视频" Style="{StaticResource StudioButton}" Padding="6,4" FontSize="11" Click="ApplyTransformAll_Click" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Card B: Speed % <-> Duration Linked Controls (Negative = Reverse, No Quick Preset Buttons) -->
+                                <Border x:Name="SpeedDurationCard" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="6" Padding="11,10" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="速度、时长与倒放（双向联动）" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+
+                                        <StackPanel x:Name="SpeedRow" Margin="0,0,0,7">
+                                            <CheckBox x:Name="ClipReverseCheck" Content="⏪ 倒放（速度或时长输入负数亦可触发）" FontSize="11" Margin="0,0,0,7"
+                                                      Checked="ClipReverse_Changed" Unchecked="ClipReverse_Changed" />
+                                            <Grid Margin="0,0,0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="68" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="60" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="速度 (%)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                <Slider x:Name="ClipSpeedSlider" Grid.Column="1" Minimum="-400" Maximum="400" Value="100" Tag="100" VerticalAlignment="Center" ValueChanged="ClipSpeedSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="负数为倒放，正数为正放；双击复位为 100%" />
+                                                <TextBox x:Name="ClipSpeedBox" Grid.Column="2" Text="100" Height="24" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="ClipSpeedBox_TextChanged" ToolTip="支持输入负数（如 -150 表示 1.5 倍速倒放）" />
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <Grid Margin="0,0,0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="68" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="时长 (秒)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <TextBox x:Name="ClipDurationBox" Grid.Column="1" Text="5.00" Height="26" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="ClipDurationBox_TextChanged" ToolTip="支持输入负数（如 -3.5 表示倒放且时长 3.5 秒）" />
+                                            <TextBlock Grid.Column="2" Text=" s" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                        </Grid>
+
+                                        <TextBlock x:Name="SpeedDurationHint" Text="修改速度或时长将自动双向换算；输入负数自动切换倒放。" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Card C: Audio Volume dB (-60..+24 dB) & Fade In/Out (No Quick Preset Buttons) -->
+                                <Border x:Name="AudioCard" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1" CornerRadius="6" Padding="11,10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <TextBlock Text="音频音量 (分贝 dB) 与淡入淡出" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                            <Border HorizontalAlignment="Right" Background="{DynamicResource BgBadgeSoftBrush}" CornerRadius="4" Padding="6,1">
+                                                <TextBlock x:Name="GainDbBadgeText" Text="0.0 dB" FontFamily="Consolas" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentSoftTextBrush}" />
+                                            </Border>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="56" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="音量 dB" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <Slider x:Name="GainDbSlider" Grid.Column="1" Minimum="-60" Maximum="24" Value="0" Tag="0" VerticalAlignment="Center" ValueChanged="GainDbSlider_ValueChanged" PreviewMouseLeftButtonDown="InspectorEditStarted" MouseDoubleClick="InspectorSlider_DoubleClick" ToolTip="双击复位为 0 dB" />
+                                            <TextBox x:Name="GainDbBox" Grid.Column="2" Text="0" Height="24" Margin="6,0,0,0" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="GainDbBox_TextChanged" />
+                                        </Grid>
+
+                                        <!-- Live Audio VU Meter (Inspector) -->
+                                        <StackPanel Margin="0,0,0,8">
+                                            <Grid Margin="0,0,0,3">
+                                                <TextBlock Text="实时电平表 (VU)" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                                                <TextBlock x:Name="InspectorVuDbText" Text="-∞ dB" FontFamily="Consolas" FontSize="10" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Grid>
+                                            <Border x:Name="InspectorVuTrack" Height="9" CornerRadius="3"
+                                                    Background="{DynamicResource BgPanelBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1"
+                                                    ClipToBounds="True">
+                                                <Rectangle x:Name="InspectorVuFill" Width="0" HorizontalAlignment="Left" RadiusX="2" RadiusY="2">
+                                                    <Rectangle.Fill>
+                                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                            <GradientStop Color="#10B981" Offset="0.0" />
+                                                            <GradientStop Color="#22C55E" Offset="0.58" />
+                                                            <GradientStop Color="#F59E0B" Offset="0.80" />
+                                                            <GradientStop Color="#EF4444" Offset="0.96" />
+                                                        </LinearGradientBrush>
+                                                    </Rectangle.Fill>
+                                                </Rectangle>
+                                            </Border>
+                                        </StackPanel>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="音频淡入 (秒)" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                <TextBox x:Name="FadeInBox" Text="0" Height="25" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="FadeBox_TextChanged" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="音频淡出 (秒)" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                <TextBox x:Name="FadeOutBox" Text="0" Height="25" HorizontalContentAlignment="Center" FontFamily="Consolas" TextChanged="FadeBox_TextChanged" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ==================== RESIZABLE HORIZONTAL SPLITTER ==================== -->
+        <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Style="{StaticResource StudioSplitter}" Cursor="SizeNS" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" />
+
+        <!-- ==================== LOWER TIMELINE PANEL (Toolbar + Scrollable Timeline) ==================== -->
+        <Grid Grid.Row="3">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- TIMELINE TOOLBAR -->
+            <Border Grid.Row="0" Background="{DynamicResource BgToolbarBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,1,0,1" Padding="10,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ToggleButton x:Name="SelectToolBtn" Content="↖ 选择" IsChecked="True" Style="{StaticResource StudioToggle}" Click="SelectTool_Click" Margin="0,0,4,0" ToolTip="选择 / 拖动 / 跨轨拖拽 / 框选工具" />
+                        <ToggleButton x:Name="RazorToolBtn" Content="✂ 剃刀" IsChecked="False" Style="{StaticResource StudioToggle}" Click="RazorTool_Click" Margin="0,0,8,0" ToolTip="在时间轴片段上点击即可裁切" />
+
+                        <Border Width="1" Height="20" Background="{DynamicResource BorderBrushTheme}" Margin="0,0,8,0" />
+
+                        <ToggleButton x:Name="SnapToggle" Content="吸附" IsChecked="True" Style="{StaticResource StudioToggle}" Click="TimelineOption_Click" Margin="0,0,3,0" ToolTip="磁性吸附到片段边缘 / 播放头 / 关键帧" />
+                        <ToggleButton x:Name="AutoFillGapToggle" Content="⇄ 自动填空" IsChecked="False" Style="{StaticResource AmberToggle}" Click="TimelineOption_Click" Margin="0,0,3,0" ToolTip="删除片段后自动向前补齐空隙" />
+                        <ToggleButton x:Name="LinkedEditToggle" Content="联动" IsChecked="True" Style="{StaticResource StudioToggle}" Click="TimelineOption_Click" Margin="0,0,6,0" ToolTip="同步选中 / 分割 / 移动同一视频的多条音视频字幕轨" />
+
+                        <Button Content="消空隙" Style="{StaticResource StudioButton}" Click="CloseAllGaps_Click" Padding="7,4" Margin="0,0,3,0" />
+                        <Button Content="删除" Style="{StaticResource DangerButton}" Click="DeleteSelected_Click" Padding="7,4" Margin="0,0,8,0" ToolTip="删除选中片段" />
+
+                        <Border Width="1" Height="20" Background="{DynamicResource BorderBrushTheme}" Margin="0,0,8,0" />
+
+                        <ToggleButton x:Name="ShowKeyframesToggle" Content="关键帧" IsChecked="True" Style="{StaticResource StudioToggle}" Click="TimelineOption_Click" Padding="6,3" Margin="0,0,3,0" FontSize="11" />
+                        <ToggleButton x:Name="ShowWaveformsToggle" Content="波形" IsChecked="True" Style="{StaticResource StudioToggle}" Click="TimelineOption_Click" Padding="6,3" Margin="0,0,3,0" FontSize="11" />
+                        <ToggleButton x:Name="ShowThumbsToggle" Content="缩略图" IsChecked="True" Style="{StaticResource StudioToggle}" Click="TimelineOption_Click" Padding="6,3" Margin="0,0,6,0" FontSize="11" />
+
+                        <Button Content="定格" Style="{StaticResource StudioButton}" Click="FreezeFrame_Click" Padding="7,3" FontSize="11" Margin="0,0,3,0" ToolTip="截取当前播放头画面定格为 3 秒图片片段 (Shift+F)" />
+                        <Button Content="标记" Style="{StaticResource StudioButton}" Click="AddMarker_Click" Padding="7,3" FontSize="11" Margin="0,0,3,0" ToolTip="在当前播放头添加琥珀色卡点/高光标记 (M)" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="+视频(顶)" Style="{StaticResource StudioButton}" Click="AddVideoTrack_Click" Padding="6,3" FontSize="11" Margin="0,0,3,0" ToolTip="在最上方新增视频图层轨道（也可右键轨道头删除轨道）" />
+                        <Button Content="+音频" Style="{StaticResource StudioButton}" Click="AddAudioTrack_Click" Padding="6,3" FontSize="11" Margin="0,0,3,0" />
+                        <Button Content="+字幕" Style="{StaticResource StudioButton}" Click="AddSubTrack_Click" Padding="6,3" FontSize="11" Margin="0,0,8,0" />
+
+                        <Button Content="行高-" Style="{StaticResource StudioButton}" Click="TrackHeightDown_Click" Padding="5,3" FontSize="10.5" Margin="0,0,2,0" ToolTip="缩小全部轨道行高（或按住 Alt+滚轮，亦可直接拖轨道下边缘）" />
+                        <Button Content="行高+" Style="{StaticResource StudioButton}" Click="TrackHeightUp_Click" Padding="5,3" FontSize="10.5" Margin="0,0,2,0" ToolTip="放大全部轨道行高" />
+                        <Button Content="重置行高" Style="{StaticResource StudioButton}" Click="TrackHeightReset_Click" Padding="6,3" FontSize="10.5" Margin="0,0,8,0" />
+
+                        <TextBlock Text="缩放:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,4,0" />
+                        <Slider x:Name="ZoomSlider" Width="92" Minimum="0" Maximum="100" Value="50" VerticalAlignment="Center" ValueChanged="ZoomSlider_ValueChanged" ToolTip="向左可一直缩小至当前总时长仅占面板 1/4" />
+                        <Button x:Name="FitZoomBtn" Content="适配" Style="{StaticResource StudioButton}" Click="FitZoom_Click" Padding="6,3" FontSize="11" Margin="5,0,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- TIMELINE + VISIBLE VERTICAL & HORIZONTAL SCROLLBARS -->
+            <Grid Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="10" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                </Grid.ColumnDefinitions>
+
+                <controls:HighFpsTimelineControl x:Name="TimelineCtrl" Grid.Row="0" Grid.Column="0" />
+
+                <ScrollBar x:Name="TimelineVScroll"
+                           Grid.Row="0" Grid.Column="1"
+                           Orientation="Vertical"
+                           Minimum="0" Maximum="0" Value="0"
+                           SmallChange="24" LargeChange="120"
+                           Width="10" MinWidth="10"
+                           ValueChanged="TimelineVScroll_ValueChanged" />
+
+                <ScrollBar x:Name="TimelineHScroll"
+                           Grid.Row="1" Grid.Column="0"
+                           Orientation="Horizontal"
+                           Minimum="0" Maximum="0" Value="0"
+                           SmallChange="40" LargeChange="200"
+                           Height="10" MinHeight="10"
+                           ValueChanged="TimelineHScroll_ValueChanged" />
+
+                <Border Grid.Row="1" Grid.Column="1" Background="{DynamicResource ScrollTrackBrush}" />
+            </Grid>
+        </Grid>
+
+        <!-- ==================== STATUS BAR ==================== -->
+        <Border Grid.Row="4" Background="{DynamicResource BgToolbarBrush}" BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,1,0,0" Padding="10,0">
+            <Grid>
+                <TextBlock x:Name="StatusText" Text="就绪 · 双击素材库空白处或拖拽视频/图片/音频即可开始多轨剪辑（右键轨道头可删除轨道）" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="ShortcutHintBar" Text="" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

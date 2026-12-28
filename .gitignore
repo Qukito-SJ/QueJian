@@ -1,0 +1,31 @@
+# .NET / Visual Studio / Rider
+bin/
+obj/
+.vs/
+.idea/
+publish/
+publish_*/
+*.user
+*.suo
+*.pdb
+*.log
+*.tmp
+
+# External large runtime binaries (provide locally or via Releases)
+libmpv-2.dll
+*.dll
+tools/
+ffmpeg.exe
+ffprobe.exe
+
+# Media / Project / Cache artifacts
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
+*.mp3
+*.wav
+*.flac
+*.qjproj
+test_scratch/
